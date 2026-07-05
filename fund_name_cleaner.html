@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Fund Name Cleaner &amp; AMC Mapper</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --ink:#101820;
+    --paper:#F6F5F1;
+    --panel:#FFFFFF;
+    --line:#D8D5CC;
+    --accent:#0B5E59;
+    --accent-soft:#DCEBE9;
+    --warn:#9A3B26;
+    --mono: 'IBM Plex Mono', 'SFMono-Regular', Menlo, monospace;
+    --serif: 'Source Serif Pro', Georgia, serif;
+    --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--sans);
+    padding:40px 24px 80px;
+  }
+  .wrap{max-width:980px;margin:0 auto;}
+  header{margin-bottom:32px;border-bottom:2px solid var(--ink);padding-bottom:18px;}
+  .eyebrow{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--accent);
+    margin:0 0 6px;
+  }
+  h1{
+    font-family:var(--serif);
+    font-weight:600;
+    font-size:32px;
+    margin:0 0 8px;
+    letter-spacing:-0.01em;
+  }
+  .lede{font-size:15px;color:#4b4b4b;max-width:640px;line-height:1.5;margin:0;}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px;}
+  @media (max-width:760px){.grid{grid-template-columns:1fr;}}
+
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    padding:22px;
+  }
+  .card h2{
+    font-family:var(--mono);
+    font-size:12px;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    margin:0 0 14px;
+    color:var(--ink);
+    display:flex;align-items:center;gap:8px;
+  }
+  .card h2 .num{
+    background:var(--ink);color:var(--paper);
+    width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;
+    font-size:11px;border-radius:2px;
+  }
+
+  .drop{
+    border:1.5px dashed var(--line);
+    padding:22px 14px;
+    text-align:center;
+    font-size:13px;
+    color:#666;
+    cursor:pointer;
+    transition:border-color .15s, background .15s;
+  }
+  .drop.drag{border-color:var(--accent);background:var(--accent-soft);}
+  .drop input{display:none;}
+  .drop strong{color:var(--ink);}
+  .filename{margin-top:10px;font-family:var(--mono);font-size:12px;color:var(--accent);word-break:break-all;}
+
+  textarea{
+    width:100%;
+    min-height:150px;
+    border:1px solid var(--line);
+    background:#fff;
+    font-family:var(--mono);
+    font-size:12.5px;
+    padding:12px;
+    resize:vertical;
+    color:var(--ink);
+  }
+  textarea:focus{outline:2px solid var(--accent);outline-offset:1px;}
+
+  .btnrow{display:flex;gap:12px;align-items:center;margin:8px 0 30px;flex-wrap:wrap;}
+  button{
+    font-family:var(--sans);
+    font-weight:600;
+    font-size:13.5px;
+    padding:12px 22px;
+    border:1.5px solid var(--ink);
+    background:var(--ink);
+    color:var(--paper);
+    cursor:pointer;
+    transition:transform .08s ease, background .15s;
+  }
+  button:hover{background:#26333d;}
+  button:active{transform:scale(.98);}
+  button.secondary{background:transparent;color:var(--ink);}
+  button.secondary:hover{background:var(--ink);color:var(--paper);}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  .status{font-family:var(--mono);font-size:12px;color:#666;}
+
+  .rules{
+    font-family:var(--mono);font-size:11.5px;color:#666;
+    display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;
+  }
+  .rules span{background:var(--accent-soft);color:var(--accent);padding:3px 8px;border-radius:2px;}
+
+  .results{margin-top:10px;}
+  .results-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:10px;}
+  .results-head h2{font-family:var(--serif);font-size:20px;margin:0;}
+  .count{font-family:var(--mono);font-size:12px;color:#666;}
+  .count b{color:var(--ink);}
+
+  table{width:100%;border-collapse:collapse;background:#fff;font-size:13px;}
+  thead th{
+    text-align:left;font-family:var(--mono);font-size:11px;text-transform:uppercase;
+    letter-spacing:.06em;color:#666;border-bottom:2px solid var(--ink);padding:10px 12px;
+    position:sticky;top:0;background:#fff;
+  }
+  tbody td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;}
+  tbody tr:hover{background:var(--accent-soft);}
+  td.amc{font-weight:600;white-space:nowrap;}
+  td.unmatched{color:var(--warn);font-style:italic;}
+  .tablewrap{max-height:520px;overflow:auto;border:1px solid var(--line);}
+
+  footer{margin-top:40px;font-family:var(--mono);font-size:11px;color:#999;border-top:1px solid var(--line);padding-top:14px;}
+
+  .tag{
+    display:inline-flex;align-items:center;gap:8px;
+    background:var(--accent-soft);color:var(--accent);
+    font-family:var(--mono);font-size:12px;
+    padding:6px 8px 6px 12px;border-radius:2px;
+  }
+  .tag.custom{background:#FBEFE4;color:#8A4B12;}
+  .tag button{
+    background:none;border:none;color:inherit;font-weight:700;cursor:pointer;
+    padding:0;font-size:14px;line-height:1;
+  }
+  .tag button:hover{color:var(--warn);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="eyebrow">Utility · Fund Data Hygiene</p>
+    <h1>Fund Name Cleaner &amp; AMC Mapper</h1>
+    <p class="lede">Paste fund names or upload a spreadsheet. Every name is stripped of "Growth", "IDCW", "Direct", "Regular" and hyphens, then matched to its Asset Management Company. If your file has more columns (AUM, ratios, benchmark, etc.), they're carried through untouched — only Column A (AMC Name) is added and the name column is cleaned in place.</p>
+    <div class="rules">
+      <span>removes: Growth</span>
+      <span>removes: IDCW</span>
+      <span>removes: Direct</span>
+      <span>removes: Regular</span>
+      <span>removes: "-"</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2><span class="num">1</span>Upload a spreadsheet</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+        Drag a file here, or <strong>click to browse</strong><br>(.xlsx, .xls, .csv)
+        <div class="filename" id="filename"></div>
+      </label>
+    </div>
+    <div class="card">
+      <h2><span class="num">2</span>Or paste names</h2>
+      <textarea id="pasteBox" placeholder="Parag Parikh Flexi Cap Fund Direct-Growth&#10;HDFC Balanced Advantage Fund Direct-Growth&#10;ICICI Prudential Multi Asset Fund Direct-Growth"></textarea>
+    </div>
+  </div>
+
+  <div class="btnrow">
+    <button id="processBtn">Process names</button>
+    <button id="downloadBtn" class="secondary" disabled>Download Excel</button>
+    <button id="toggleAmcBtn" class="secondary">Manage AMC list</button>
+    <span class="status" id="status"></span>
+  </div>
+
+  <div class="card" id="amcPanel" style="display:none;margin-bottom:30px;">
+    <h2><span class="num">+</span>AMC list</h2>
+    <p style="font-size:12.5px;color:#666;margin:0 0 14px;">Add new AMCs as they launch funds. Additions are saved in this browser and included in every future match automatically. Longer/more specific names are matched first, so add the fullest form of the name that appears in scheme names.</p>
+    <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+      <input id="newAmcInput" type="text" placeholder="New AMC name, e.g. Zerodha Fund House"
+        style="flex:1;min-width:220px;padding:10px 12px;border:1px solid var(--line);font-family:var(--sans);font-size:13px;">
+      <button id="addAmcBtn">Add AMC</button>
+      <button id="exportAmcBtn" class="secondary">Export list (.json)</button>
+      <label class="secondary" style="display:inline-flex;align-items:center;padding:12px 22px;border:1.5px solid var(--ink);cursor:pointer;font-weight:600;font-size:13.5px;">
+        Import list (.json)
+        <input type="file" id="importAmcInput" accept=".json" style="display:none;">
+      </label>
+    </div>
+    <div id="amcTags" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+  </div>
+
+  <div class="results" id="resultsBlock" style="display:none;">
+    <div class="results-head">
+      <h2>Result</h2>
+      <div class="count" id="countLine"></div>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr id="resultHeadRow"><th style="width:220px;">AMC Name</th><th>Name of the Fund</th></tr></thead>
+        <tbody id="resultBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>Matching is case-insensitive and ignores spaces/punctuation in AMC names. Unmatched funds are flagged in Column A as "Unmatched".</footer>
+</div>
+
+<script>
+/* ---------- AMC reference list (display name as given) ---------- */
+const BASE_AMC_LIST = [
+"ADITYA BIRLA SUN LIFE","AXIS","Baroda BNP Paribas","Bank of India","CANARA ROBECO","CRB",
+"PGIM INDIA","DSP","EDELWEISS","NAVI","FRANKLIN TEMPLETON","HDFC","ICICI PRUDENTIAL","360 ONE",
+"Groww","Invesco","ITI","JM FINANCIAL","Kotak","LIC","MIRAE ASSET","MOTILAL OSWAL","PPFAS","Quant",
+"QUANTUM","Nippon India","SBI","SHRIRAM","SUNDARAM","TAURUS","Union","UTI","WhiteOak Capital","TRUST",
+"HSBC","Tata","Mahindra Manulife","N J","SAMCO","BAJAJ FINSERV","Helios","Zerodha","Old Bridge",
+"Bandhan","Unifi","Angel One","Capitalmind","Jio BlackRock","The Wealth Company","Choice","Abakkus",
+"ASK","AlphaGrep","WEALTH FIRST PORTFOLIO MANAGERS LIMITED","Monarch Networth Capital Limited",
+"NUVAMA WEALTH MANAGEMENT LIMITED"
+];
+
+/* aliases: normalized fund-name prefix -> AMC display name
+   (covers common short forms used inside actual scheme names) */
+const ALIASES = {
+  "franklin": "FRANKLIN TEMPLETON",
+  "paragparikh": "PPFAS",
+  "jm": "JM FINANCIAL",
+  "licmf": "LIC",
+  "trustmf": "TRUST",
+  "nj": "N J"
+};
+
+const STORAGE_KEY = "fundCleaner_customAmcList";
+
+function loadCustomAmcs(){
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) { return []; }
+}
+function saveCustomAmcs(list){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+}
+
+let customAmcs = loadCustomAmcs();
+
+function normalize(s){
+  return String(s || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
+}
+
+// Rebuilt every time the list changes, longest-key first for correct prefix priority
+let amcNorm = [];
+function rebuildAmcIndex(){
+  const fullList = [...BASE_AMC_LIST, ...customAmcs];
+  amcNorm = fullList
+    .map(name => ({ name, key: normalize(name) }))
+    .filter(a => a.key)
+    .sort((a,b) => b.key.length - a.key.length);
+}
+rebuildAmcIndex();
+
+const aliasNorm = Object.entries(ALIASES).map(([key, name]) => ({ key, name }))
+  .sort((a,b) => b.key.length - a.key.length);
+
+function matchAMC(cleanedName){
+  const n = normalize(cleanedName);
+  for (const a of amcNorm){
+    if (n.startsWith(a.key)) return a.name;
+  }
+  for (const a of aliasNorm){
+    if (n.startsWith(a.key)) return a.name;
+  }
+  return "Unmatched";
+}
+
+/* ---------- AMC panel UI ---------- */
+function renderAmcTags(){
+  const container = document.getElementById('amcTags');
+  container.innerHTML = "";
+  BASE_AMC_LIST.forEach(name => {
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = name;
+    container.appendChild(tag);
+  });
+  customAmcs.forEach((name, idx) => {
+    const tag = document.createElement('span');
+    tag.className = 'tag custom';
+    tag.innerHTML = `${name} <button data-idx="${idx}" title="Remove">&times;</button>`;
+    container.appendChild(tag);
+  });
+  container.querySelectorAll('button[data-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      customAmcs.splice(Number(btn.dataset.idx), 1);
+      saveCustomAmcs(customAmcs);
+      rebuildAmcIndex();
+      renderAmcTags();
+    });
+  });
+}
+
+document.getElementById('toggleAmcBtn').addEventListener('click', () => {
+  const panel = document.getElementById('amcPanel');
+  const show = panel.style.display === 'none';
+  panel.style.display = show ? 'block' : 'none';
+  if (show) renderAmcTags();
+});
+
+document.getElementById('addAmcBtn').addEventListener('click', () => {
+  const input = document.getElementById('newAmcInput');
+  const val = input.value.trim();
+  if (!val) return;
+  const exists = [...BASE_AMC_LIST, ...customAmcs].some(n => normalize(n) === normalize(val));
+  if (exists){
+    document.getElementById('status').textContent = `"${val}" is already in the list.`;
+    return;
+  }
+  customAmcs.push(val);
+  saveCustomAmcs(customAmcs);
+  rebuildAmcIndex();
+  renderAmcTags();
+  input.value = "";
+  document.getElementById('status').textContent = `Added "${val}" to the AMC list.`;
+});
+document.getElementById('newAmcInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('addAmcBtn').click();
+});
+
+document.getElementById('exportAmcBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(customAmcs, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'custom_amc_list.json';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('importAmcInput').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const imported = JSON.parse(ev.target.result);
+      if (!Array.isArray(imported)) throw new Error("not a list");
+      imported.forEach(name => {
+        const exists = [...BASE_AMC_LIST, ...customAmcs].some(n => normalize(n) === normalize(name));
+        if (!exists) customAmcs.push(name);
+      });
+      saveCustomAmcs(customAmcs);
+      rebuildAmcIndex();
+      renderAmcTags();
+      document.getElementById('status').textContent = `Imported ${imported.length} AMC name(s).`;
+    } catch (err){
+      document.getElementById('status').textContent = "Could not read that file — expected a JSON array of names.";
+    }
+  };
+  reader.readAsText(file);
+});
+
+/* ---------- Cleaning: strip Growth / IDCW / Direct / Regular / "-" ---------- */
+function cleanFundName(raw){
+  let s = String(raw || "");
+  s = s.replace(/-/g, " ");                                   // remove hyphens
+  s = s.replace(/\b(growth|idcw|direct|regular)\b/gi, " ");   // remove target words
+  s = s.replace(/\s+/g, " ").trim();                          // collapse spaces
+  return s;
+}
+
+/* ---------- State ---------- */
+let currentRows = [];      // [{ amc, fund, extra: [...] }]
+let outputHeaders = ["AMC Name", "Name of the Fund"];
+
+/* ---------- File handling ---------- */
+const fileInput = document.getElementById('fileInput');
+const drop = document.getElementById('drop');
+const filenameEl = document.getElementById('filename');
+
+let uploadedHeaders = null;   // original header row from file, or null if no file
+let uploadedRows = [];        // full raw rows (each aligned to uploadedHeaders)
+let nameColIdx = -1;          // which column in uploadedRows holds the fund name
+
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('drag');
+  if (e.dataTransfer.files.length) {
+    fileInput.files = e.dataTransfer.files;
+    handleFile(e.dataTransfer.files[0]);
+  }
+});
+fileInput.addEventListener('change', e => {
+  if (e.target.files.length) handleFile(e.target.files[0]);
+});
+
+function handleFile(file){
+  filenameEl.textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const data = new Uint8Array(e.target.result);
+    const wb = XLSX.read(data, { type: 'array' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+    if (!rows.length) { uploadedRows = []; uploadedHeaders = null; return; }
+
+    uploadedHeaders = rows[0].map(h => String(h));
+    const headerLower = uploadedHeaders.map(h => h.toLowerCase());
+    nameColIdx = headerLower.findIndex(h => h.includes('name'));
+    if (nameColIdx === -1) nameColIdx = 0;
+
+    uploadedRows = rows.slice(1)
+      .filter(r => r[nameColIdx] !== undefined && String(r[nameColIdx]).trim() !== "");
+
+    document.getElementById('status').textContent =
+      `${uploadedRows.length} rows loaded (${uploadedHeaders.length} column${uploadedHeaders.length===1?'':'s'} found).`;
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* ---------- Process ---------- */
+document.getElementById('processBtn').addEventListener('click', () => {
+  const pasted = document.getElementById('pasteBox').value
+    .split('\n')
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  const hasFileData = uploadedHeaders && uploadedRows.length;
+  const otherHeaders = hasFileData
+    ? uploadedHeaders.filter((_, i) => i !== nameColIdx)
+    : [];
+
+  if (!hasFileData && !pasted.length){
+    document.getElementById('status').textContent = "Add names via upload or paste first.";
+    return;
+  }
+
+  currentRows = [];
+
+  if (hasFileData){
+    uploadedRows.forEach(row => {
+      const raw = row[nameColIdx];
+      const cleaned = cleanFundName(raw);
+      const amc = matchAMC(cleaned);
+      const extra = row.filter((_, i) => i !== nameColIdx);
+      currentRows.push({ amc, fund: cleaned, extra });
+    });
+  }
+
+  // pasted names ride along as extra rows; padded with blanks for any preserved columns
+  pasted.forEach(raw => {
+    const cleaned = cleanFundName(raw);
+    const amc = matchAMC(cleaned);
+    currentRows.push({ amc, fund: cleaned, extra: otherHeaders.map(() => "") });
+  });
+
+  outputHeaders = ["AMC Name", "Name of the Fund", ...otherHeaders];
+  renderResults();
+});
+
+function renderResults(){
+  // header row
+  const headRow = document.getElementById('resultHeadRow');
+  headRow.innerHTML = outputHeaders.map((h, i) =>
+    `<th${i===0 ? ' style="width:220px;"' : ''}>${h}</th>`).join('');
+
+  const body = document.getElementById('resultBody');
+  body.innerHTML = "";
+  let unmatched = 0;
+  currentRows.forEach(r => {
+    if (r.amc === "Unmatched") unmatched++;
+    const tr = document.createElement('tr');
+    const extraCells = r.extra.map(v => `<td>${v === undefined || v === null ? "" : v}</td>`).join('');
+    tr.innerHTML = `<td class="amc ${r.amc==='Unmatched'?'unmatched':''}">${r.amc}</td><td>${r.fund}</td>${extraCells}`;
+    body.appendChild(tr);
+  });
+  document.getElementById('resultsBlock').style.display = "block";
+  document.getElementById('countLine').innerHTML =
+    `<b>${currentRows.length}</b> funds processed &nbsp;·&nbsp; <b>${currentRows.length - unmatched}</b> matched &nbsp;·&nbsp; <b>${unmatched}</b> unmatched`;
+  document.getElementById('downloadBtn').disabled = false;
+  document.getElementById('status').textContent = "Done.";
+}
+
+/* ---------- Download ---------- */
+document.getElementById('downloadBtn').addEventListener('click', () => {
+  if (!currentRows.length) return;
+  const wsData = [
+    outputHeaders,
+    ...currentRows.map(r => [r.amc, r.fund, ...r.extra])
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  ws['!cols'] = outputHeaders.map((h, i) => ({ wch: i === 0 ? 32 : (i === 1 ? 55 : 22) }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Funds");
+  XLSX.writeFile(wb, "AMC_Fund_Mapping.xlsx");
+});
+</script>
+</body>
+</html>
